@@ -1,0 +1,44 @@
+name: W13 MiniBank API Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  newman:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        member: [A, B, C]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci
+      - name: Start MiniBank API
+        run: |
+          node server.js > server.log 2>&1 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 --fail http://localhost:3000/api/health
+      - name: Run Newman
+        run: |
+          mkdir -p reports
+          npx --yes newman run postman/MiniBank_W13.${{ matrix.member }}.postman_collection.json --reporters cli,json --reporter-json-export reports/newman-${{ matrix.member }}.json
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-${{ matrix.member }}
+          path: |
+            reports/
+            server.log
+          if-no-files-found: warn
